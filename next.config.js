@@ -92,6 +92,9 @@ const withPWA = require('next-pwa')({
   ],
 });
 
+// A private key must not get into the code that visitors download
+require('./lib/check-public-env').assertNoPublicPrivateKey(process.env);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Domain configuration for Vercel deployment

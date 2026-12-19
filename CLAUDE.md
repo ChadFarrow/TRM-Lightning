@@ -74,6 +74,7 @@ React components (runtime fallback via /api/fetch-rss if static data missing)
 - `/api/proxy-image`, `/api/proxy-video` - Media CORS bypass
 - `/api/proxy-chapters` - Podcast chapter JSON fetching
 - `/api/albums`, `/api/publishers` - Data endpoints
+- `/api/nostr/publish` - Signs a boost note with the site's key and waits for the relays (`lib/relay-publish.ts`; checks: `node --experimental-strip-types scripts/check-relay-publish.mjs`)
 
 ### Podcasting 2.0 Features Implemented
 
@@ -89,8 +90,11 @@ User boost → BitcoinConnect UI → Extract podcast:value splits → NWC wallet
 NEXT_PUBLIC_SITE_NAME          # Site title
 NEXT_PUBLIC_SITE_URL           # Deployment URL
 NEXT_PUBLIC_ENABLE_LIGHTNING   # Enable Lightning payments (true/false)
-NEXT_PUBLIC_SITE_NOSTR_NSEC    # Site's Nostr private key for boost posting
+SITE_NOSTR_NSEC                # Site's Nostr private key. Server only: /api/nostr/publish signs boost notes with it
+NEXT_PUBLIC_SITE_NOSTR_NPUB    # The same identity's public key. The browser and /boosts use it
 ```
+
+Never give a private key a `NEXT_PUBLIC_` name: Next puts those values in the code that visitors download. `lib/check-public-env.js` stops the build then (checks: `node scripts/check-public-env.js`).
 
 ## Key Patterns
 
