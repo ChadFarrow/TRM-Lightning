@@ -196,14 +196,6 @@ export default function AlbumDetailClient({ albumTitle, initialAlbum }: AlbumDet
     return extractTrackPaymentRecipients(track, album || undefined);
   };
   
-  // Get fallback recipient for backwards compatibility
-  const getFallbackRecipient = (): { address: string; amount: number } => {
-    return {
-      address: '03740ea02585ed87b83b2f76317a4562b616bd7b8ec3f925be6596932b2003fc9e',
-      amount: 50
-    };
-  };
-  
   // Background state
   const [backgroundImage, setBackgroundImage] = useState<string | null>(null);
   const [isClient, setIsClient] = useState(false);
@@ -1051,10 +1043,6 @@ export default function AlbumDetailClient({ albumTitle, initialAlbum }: AlbumDet
                     <PaymentSplitsDisplay
                       recipients={paymentRecipients}
                       totalAmount={boostAmount}
-                      fallbackRecipient={{
-                        address: getFallbackRecipient().address,
-                        name: 'Recipient'
-                      }}
                     />
                   </div>
                 )}
@@ -1118,7 +1106,6 @@ export default function AlbumDetailClient({ albumTitle, initialAlbum }: AlbumDet
                   onError={handleBoostError}
                   className="w-full !mt-6"
                   recipients={paymentRecipients || undefined}
-                  recipient={getFallbackRecipient().address}
                   enableBoosts={true}
                   boostMetadata={createBoostMetadata({
                     album,
@@ -1180,10 +1167,6 @@ export default function AlbumDetailClient({ albumTitle, initialAlbum }: AlbumDet
                     <PaymentSplitsDisplay
                       recipients={getTrackPaymentRecipients(selectedTrack)}
                       totalAmount={trackBoostAmount}
-                      fallbackRecipient={{
-                        address: getFallbackRecipient().address,
-                        name: 'Recipient'
-                      }}
                     />
                   </div>
                 )}
@@ -1252,7 +1235,6 @@ export default function AlbumDetailClient({ albumTitle, initialAlbum }: AlbumDet
                   onError={handleBoostError}
                   className="w-full !mt-6"
                   recipients={getTrackPaymentRecipients(selectedTrack) || undefined}
-                  recipient={getFallbackRecipient().address}
                   enableBoosts={true}
                   boostMetadata={createBoostMetadata({
                     album: album || undefined,

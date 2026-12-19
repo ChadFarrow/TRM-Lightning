@@ -46,3 +46,15 @@ export function extractTrackPaymentRecipients(track?: Payable | null, album?: Pa
 export function withTrackRecipients<A extends Payable & { tracks: Payable[] }>(album: A): A {
   return { ...album, tracks: album.tracks.map((track) => ({ ...track, paymentRecipients: extractTrackPaymentRecipients(track, album) || undefined })) };
 }
+
+/**
+ * Why a boost of these sats pays nobody. Undefined when it pays somebody. Then send nothing, and show this.
+ * Never name a payee in the code for such a song: until 2026-12-19 one node got the whole boost then.
+ */
+export function whyNobodyIsPaid(sats: number, recipients?: PaymentRecipient[] | null): string | undefined {
+  const rows = (recipients || []).filter((r) => r.split > 0);
+  if (rows.length === 0) return 'its feed names nobody to pay';
+  const totalSplit = rows.reduce((sum, r) => sum + r.split, 0);
+  if (rows.some((r) => Math.floor((sats * r.split) / totalSplit) > 0)) return undefined;
+  return `${sats} ${sats === 1 ? 'sat is' : 'sats are'} less than 1 sat for each of its ${rows.length} payees`;
+}

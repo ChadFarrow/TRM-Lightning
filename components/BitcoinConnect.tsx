@@ -8,6 +8,7 @@ import { useLightning } from '@/contexts/LightningContext';
 import { getSiteName } from '@/lib/site-config';
 import { boostRecords, toWebLNRecords } from '@/lib/boost-records';
 import type { PaymentRecipient } from '@/lib/types/album';
+import { whyNobodyIsPaid } from '@/lib/payment-recipient-utils';
 import AlbyGoConnect from './AlbyGoConnect';
 import { toast } from './Toast';
 
@@ -175,7 +176,6 @@ export function BitcoinConnectPayment({
   onSuccess,
   onError,
   className = '',
-  recipient = '03740ea02585ed87b83b2f76317a4562b616bd7b8ec3f925be6596932b2003fc9e',
   recipients,
   enableBoosts = false,
   boostMetadata
@@ -185,7 +185,7 @@ export function BitcoinConnectPayment({
   onSuccess?: (response: any) => void;
   onError?: (error: string) => void;
   className?: string;
-  recipient?: string;
+  /** Who the boost pays. Nobody: there is no Send, and a line says why. */
   recipients?: PaymentRecipient[];
   enableBoosts?: boolean;
   boostMetadata?: {
@@ -211,6 +211,7 @@ export function BitcoinConnectPayment({
   const [loading, setLoading] = useState(false);
   const { isConnected } = useBitcoinConnect();
   const { isLightningEnabled } = useLightning();
+  const nobody = whyNobodyIsPaid(amount, recipients);
 
   // Debug: Log when isConnected state changes
   useEffect(() => {
@@ -322,6 +323,7 @@ export function BitcoinConnectPayment({
   };
 
   const handlePayment = async () => {
+    if (!recipients || nobody) return;
     // Use enhanced detection logic similar to context
     const weblnExists = !!(window as any).webln;
     const weblnEnabled = weblnExists && !!(window as any).webln?.enabled;
@@ -344,8 +346,7 @@ export function BitcoinConnectPayment({
     try {
       const webln = (window as any).webln;
       
-      // Determine recipients to use
-      let paymentsToMake: PaymentRecipient[] = recipients || [{ address: recipient, split: 100, name: 'Single recipient' }];
+      const paymentsToMake = recipients;
       
       console.log(`⚡ Processing payments to ${paymentsToMake.length} recipient(s):`, paymentsToMake);
       
@@ -878,28 +879,31 @@ export function BitcoinConnectPayment({
   }
 
   return (
-    <button
-      key={`boost-button-${renderKey}-${isConnected}`}
-      onClick={handlePayment}
-      disabled={loading || !isConnected}
-      className={`flex items-center justify-center gap-2 px-4 py-2 bg-yellow-500 hover:bg-yellow-600 disabled:bg-gray-600 disabled:text-gray-400 text-black font-semibold rounded-lg transition-colors ${className}`}
-    >
-      {loading ? (
-        <>
-          <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
-          <span>Processing<span className="animate-pulse">...</span></span>
-        </>
-      ) : (
-        <>
-          <Zap className="w-4 h-4" />
-          <span>
-            {!isConnected ? 'Connect Wallet First' : `Send ${amount} sats`}
-          </span>
-        </>
-      )}
-    </button>
+    <>
+      {nobody && <p className="my-4 text-sm text-gray-300">No boost here: {nobody}.</p>}
+      <button
+        key={`boost-button-${renderKey}-${isConnected}`}
+        onClick={handlePayment}
+        disabled={loading || !isConnected || !!nobody}
+        className={`flex items-center justify-center gap-2 px-4 py-2 bg-yellow-500 hover:bg-yellow-600 disabled:bg-gray-600 disabled:text-gray-400 text-black font-semibold rounded-lg transition-colors ${className}`}
+      >
+        {loading ? (
+          <>
+            <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+            <span>Processing<span className="animate-pulse">...</span></span>
+          </>
+        ) : (
+          <>
+            <Zap className="w-4 h-4" />
+            <span>
+              {!isConnected ? 'Connect Wallet First' : `Send ${amount} sats`}
+            </span>
+          </>
+        )}
+      </button>
+    </>
   );
 }

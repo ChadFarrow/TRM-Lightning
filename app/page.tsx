@@ -1073,10 +1073,6 @@ export default function HomePage() {
                   <PaymentSplitsDisplay
                     recipients={extractPaymentRecipients(selectedAlbum)}
                     totalAmount={boostAmount}
-                    fallbackRecipient={{
-                      address: "03740ea02585ed87b83b2f76317a4562b616bd7b8ec3f925be6596932b2003fc9e",
-                      name: 'Recipient'
-                    }}
                   />
                 </div>
               )}
@@ -1140,7 +1136,6 @@ export default function HomePage() {
                 onError={handleBoostError}
                 className="w-full !mt-6"
                 recipients={extractPaymentRecipients(selectedAlbum) || undefined}
-                recipient="03740ea02585ed87b83b2f76317a4562b616bd7b8ec3f925be6596932b2003fc9e"
                 enableBoosts={true}
                 boostMetadata={createBoostMetadata({
                   album: selectedAlbum,
