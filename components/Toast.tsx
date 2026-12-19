@@ -52,7 +52,8 @@ function ToastItem({ toast, onDismiss }: ToastProps) {
       <p className="flex-1 text-sm">{toast.message}</p>
       <button
         onClick={() => onDismiss(toast.id)}
-        className="text-gray-400 hover:text-white transition-colors"
+        aria-label="Close"
+        className="p-2 -m-2 text-gray-400 hover:text-white transition-colors"
       >
         <X className="h-4 w-4" />
       </button>

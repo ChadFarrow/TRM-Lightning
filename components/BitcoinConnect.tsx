@@ -9,6 +9,7 @@ import { getSiteName } from '@/lib/site-config';
 import { boostRecords, toWebLNRecords } from '@/lib/boost-records';
 import type { PaymentRecipient } from '@/lib/types/album';
 import AlbyGoConnect from './AlbyGoConnect';
+import { toast } from './Toast';
 
 declare global {
   namespace JSX {
@@ -21,6 +22,10 @@ declare global {
     bitcoinConnectInitialized?: boolean;
   }
 }
+
+/** Some payees of a boost were paid and others not: name the others, until the listener closes it. A wallet that did not answer may have paid. */
+const tellProblems = (paid: number, errors: string[]) =>
+  toast.warning(`Boost sent, but ${errors.length} of ${paid + errors.length} payments had a problem. ${errors.map((e) => e.slice(0, 200)).join('. ')}`, 0);
 
 export function BitcoinConnectWallet() {
   const [mounted, setMounted] = useState(false);
@@ -507,12 +512,6 @@ export function BitcoinConnectPayment({
             return null;
           }
           
-          // Skip known offline nodes temporarily 
-          if (recipientData.address === '035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc3536e9d8') {
-            console.log(`⏭️ Skipping ${recipientData.name || recipientData.address} - node temporarily offline`);
-            return null;
-          }
-          
           console.log(`⚡ NWC sending ${recipientAmount} sats to ${recipientData.name || recipientData.address.slice(0, 10)}... (${recipientData.split}/${totalSplit} split)`);
           
           try {
@@ -579,7 +578,7 @@ export function BitcoinConnectPayment({
             
             if (response.error) {
               console.error(`❌ NWC payment to ${recipientData.name || recipientData.address} failed:`, response.error);
-              throw new Error(`Payment to ${recipientData.name || recipientData.address} failed: ${response.error}`);
+              throw new Error(response.error);
             } else {
               console.log(`✅ NWC payment to ${recipientData.name || recipientData.address} successful:`, response);
               return { recipient: recipientData.name || recipientData.address, amount: recipientAmount, response };
@@ -624,7 +623,7 @@ export function BitcoinConnectPayment({
         if (results.length > 0) {
           console.log(`✅ Bitcoin Connect NWC payments - ${results.length}/${paymentsToMake.length} successful:`, results);
           if (errors.length > 0) {
-            console.warn(`⚠️ Some NWC payments failed:`, errors);
+            tellProblems(results.length, errors);
           }
           
           // Create Nostr boost note if boosts are enabled and we have successful payments
@@ -659,12 +658,6 @@ export function BitcoinConnectPayment({
           
           if (recipientAmount <= 0) {
             console.log(`⏭️ Skipping ${recipientData.name || recipientData.address} - calculated amount is 0 sats`);
-            return null;
-          }
-          
-          // Skip known offline nodes temporarily 
-          if (recipientData.address === '035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc3536e9d8') {
-            console.log(`⏭️ Skipping ${recipientData.name || recipientData.address} - node temporarily offline`);
             return null;
           }
           
@@ -758,7 +751,7 @@ export function BitcoinConnectPayment({
         if (results.length > 0) {
           console.log(`✅ Bitcoin Connect WebLN payments - ${results.length}/${paymentsToMake.length} successful:`, results);
           if (errors.length > 0) {
-            console.warn(`⚠️ Some payments failed:`, errors);
+            tellProblems(results.length, errors);
           }
           
           // Create Nostr boost note if boosts are enabled and we have successful payments
@@ -841,7 +834,7 @@ export function BitcoinConnectPayment({
           if (results.length > 0) {
             console.log(`✅ Bitcoin Connect NWC payments - ${results.length}/${paymentsToMake.length} successful:`, results);
             if (errors.length > 0) {
-              console.warn(`⚠️ Some payments failed:`, errors);
+              tellProblems(results.length, errors);
             }
             
             // Create Nostr boost note if boosts are enabled and we have successful payments
