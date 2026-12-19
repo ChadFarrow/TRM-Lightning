@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
+import { extractPaymentRecipients } from '@/lib/payment-recipient-utils';
 import { useAudio } from '@/contexts/AudioContext';
 import { useLightning } from '@/contexts/LightningContext';
 import { toast } from '@/components/Toast';
@@ -377,7 +378,7 @@ export default function PodcastDetailPage({ params }: PodcastDetailPageProps) {
                 <Zap className="w-5 h-5 text-yellow-400" />
                 Value Splits
               </h2>
-              <PaymentSplitsDisplay recipients={podcast.paymentRecipients} totalAmount={0} />
+              <PaymentSplitsDisplay recipients={extractPaymentRecipients(podcast)} totalAmount={0} />
             </div>
           )}
 
@@ -476,14 +477,8 @@ export default function PodcastDetailPage({ params }: PodcastDetailPageProps) {
 
               <BitcoinConnectPayment
                 amount={boostAmount}
-                recipient={podcast.paymentRecipients?.[0]?.address || ''}
-                recipients={podcast.paymentRecipients?.map(r => ({
-                  address: r.address,
-                  split: r.split,
-                  name: r.name,
-                  fee: r.fee,
-                  type: r.type
-                }))}
+                recipient="" // not the default: that is the fallback node
+                recipients={extractPaymentRecipients(podcast) || undefined}
                 enableBoosts={true}
                 boostMetadata={{
                   title: podcast.title,

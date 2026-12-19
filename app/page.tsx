@@ -16,7 +16,7 @@ import { generateAlbumSlug } from '@/lib/url-utils';
 import { getSiteName } from '@/lib/site-config';
 import { SiteLogo } from '@/lib/image-helpers';
 import { Album, Track } from '@/lib/types/album';
-import { extractPaymentRecipients } from '@/lib/payment-recipient-utils';
+import { extractPaymentRecipients, withTrackRecipients } from '@/lib/payment-recipient-utils';
 import PaymentSplitsDisplay from '@/components/PaymentSplitsDisplay';
 import { createBoostMetadata } from '@/lib/boost-metadata-utils';
 import { fetchAlbumsWithFallback } from '@/lib/album-fetch-utils';
@@ -95,7 +95,9 @@ const BTWTS_FEED_URL = 'https://serve.podhome.fm/rss/c5e5322c-0144-498b-b8d9-a4e
 export default function HomePage() {
   const { isLightningEnabled } = useLightning();
   const [isLoading, setIsLoading] = useState(true);
-  const [albums, setAlbums] = useState<Album[]>([]);
+  const [loadedAlbums, setAlbums] = useState<Album[]>([]);
+  // Each song brings its payees along, for every queue that this page makes (band sets, videos, songs, shuffle)
+  const albums = useMemo(() => loadedAlbums.map(withTrackRecipients), [loadedAlbums]);
   const [publishers, setPublishers] = useState<any[]>([]);
   const [podcasts, setPodcasts] = useState<Podcast[]>([]);
   const [podcastsLoading, setPodcastsLoading] = useState(false);

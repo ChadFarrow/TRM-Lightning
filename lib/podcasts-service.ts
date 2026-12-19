@@ -1,3 +1,4 @@
+import { extractPaymentRecipients, extractTrackPaymentRecipients } from './payment-recipient-utils';
 import { PodcastParser } from './podcast-parser';
 import type { Podcast, Episode } from './types/podcast';
 import { generateSlug } from './url-utils';
@@ -290,7 +291,7 @@ export function episodeToTrack(episode: Episode, podcast: Podcast) {
     mediaType: episode.mediaType,
     mimeType: episode.mimeType,
     value: episode.value || podcast.value,
-    paymentRecipients: episode.paymentRecipients || podcast.paymentRecipients,
+    paymentRecipients: extractTrackPaymentRecipients(episode, podcast) || undefined,
     guid: episode.guid,
     podcastGuid: episode.podcastGuid,
     feedGuid: episode.feedGuid || podcast.feedGuid,
@@ -319,7 +320,7 @@ export function podcastToAlbum(podcast: Podcast) {
     feedUrl: podcast.feedUrl,
     funding: podcast.funding,
     value: podcast.value,
-    paymentRecipients: podcast.paymentRecipients,
+    paymentRecipients: extractPaymentRecipients(podcast) || undefined,
     publisher: podcast.publisher,
     feedGuid: podcast.feedGuid,
     publisherGuid: podcast.publisherGuid,

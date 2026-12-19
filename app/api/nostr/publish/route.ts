@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { nip19 } from 'nostr-tools';
 import { BoostToNostrService, type TrackMetadata } from '@/lib/boost-to-nostr-service';
 import { publishToRelays } from '@/lib/relay-publish';
+import { NO_NOTE, isLiveSite, testRelaysOf } from '@/lib/outbound-guard';
 
 /**
  * Sign and publish a boost note as the site's Nostr identity.
@@ -14,6 +15,9 @@ import { publishToRelays } from '@/lib/relay-publish';
  * Because this endpoint signs as the site, it is deliberately narrow: it builds
  * the event itself from validated boost fields rather than signing a
  * caller-supplied event, so it can only ever emit a boost note.
+ *
+ * Only the live site sends it to the public relays. Anywhere else a marked test note goes
+ * to the relay that a test names, or nothing is sent (lib/outbound-guard.ts).
  */
 
 export const runtime = 'nodejs';
@@ -86,6 +90,11 @@ function decodeSiteSecretKey(): Uint8Array | null {
 }
 
 export async function POST(request: NextRequest) {
+  // Before every other check, with status 200: for a test this is no error
+  if (!isLiveSite(process.env) && testRelaysOf(process.env).length === 0) {
+    return NextResponse.json({ success: false, skipped: true, reason: NO_NOTE });
+  }
+
   const secretKey = decodeSiteSecretKey();
   if (!secretKey) {
     // The client does not fall back to another key: when NEXT_PUBLIC_SITE_NOSTR_NPUB
@@ -142,21 +151,21 @@ export async function POST(request: NextRequest) {
 
   try {
     const service = new BoostToNostrService([], secretKey);
-    const { event } = service.signBoost({
+    const { event, relays } = service.noteToSend({
       amount,
       track,
       comment,
       tags: track.artist
         ? [`#${track.artist.replace(/\s+/g, '')}`, '#nowplaying']
         : ['#nowplaying'],
-    });
+    }, process.env)!; // never null: the check above
 
     // Wait for the relays before answering. postBoost publishes in the background,
     // and a Vercel function stops once it has answered, so a boost would be signed,
     // reported as a success, and never reach a relay — ITDV-Lightning lost every
     // site boost note that way from 2026-08-04 to 2026-10-30. Success means at
     // least one relay sent its OK.
-    const published = await publishToRelays(event, service.getRelays());
+    const published = await publishToRelays(event, relays);
     console.log(
       `Nostr boost ${event.id}: ${published.accepted.length} relay(s) accepted, ${published.failed.length} failed`,
       published.failed

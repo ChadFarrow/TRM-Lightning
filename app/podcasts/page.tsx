@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { extractPaymentRecipients } from '@/lib/payment-recipient-utils';
 import { useAudio } from '@/contexts/AudioContext';
 import { useLightning } from '@/contexts/LightningContext';
 import { toast } from '@/components/Toast';
@@ -283,14 +284,8 @@ export default function PodcastsPage() {
 
               <BitcoinConnectPayment
                 amount={boostAmount}
-                recipient={selectedPodcast.paymentRecipients?.[0]?.address || ''}
-                recipients={selectedPodcast.paymentRecipients?.map(r => ({
-                  address: r.address,
-                  split: r.split,
-                  name: r.name,
-                  fee: r.fee,
-                  type: r.type
-                }))}
+                recipient="" // not the default: that is the fallback node
+                recipients={extractPaymentRecipients(selectedPodcast) || undefined}
                 enableBoosts={true}
                 boostMetadata={{
                   title: selectedPodcast.title,

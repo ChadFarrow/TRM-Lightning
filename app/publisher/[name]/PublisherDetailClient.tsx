@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft } from 'lucide-react';
 import { useAudio } from '@/contexts/AudioContext';
+import { extractTrackPaymentRecipients } from '@/lib/payment-recipient-utils';
 import { getSiteName } from '@/lib/site-config';
 import { PlaceholderAlbumArtImage } from '@/lib/image-helpers';
 import { generateSlug } from '@/lib/url-utils';
@@ -112,7 +113,8 @@ export default function PublisherDetailClient({ publisherName, publisherSlug, in
       ...track,
       artist: album.artist,
       album: album.title,
-      image: track.image || album.coverArt
+      image: track.image || album.coverArt,
+      paymentRecipients: extractTrackPaymentRecipients(track, album) || undefined
     }));
     
     playAlbum(tracks, 0, album.title);

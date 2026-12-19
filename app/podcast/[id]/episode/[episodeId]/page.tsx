@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
+import { extractTrackPaymentRecipients } from '@/lib/payment-recipient-utils';
 import { useAudio } from '@/contexts/AudioContext';
 import { useLightning } from '@/contexts/LightningContext';
 import { toast } from '@/components/Toast';
@@ -176,13 +177,13 @@ export default function EpisodeDetailPage({ params }: EpisodeDetailPageProps) {
     }
 
     // Fall back to episode recipients, then podcast recipients
-    return episode.paymentRecipients || podcast?.paymentRecipients || null;
+    return extractTrackPaymentRecipients(episode, podcast);
   }, [episode, podcast]);
 
   // Get recipients for current chapter
   const currentChapterRecipients = currentChapter
     ? getRecipientsForTime(currentChapter.startTime)
-    : (episode?.paymentRecipients || podcast?.paymentRecipients || null);
+    : extractTrackPaymentRecipients(episode, podcast);
 
   // Load podcast and episode data
   useEffect(() => {
@@ -873,7 +874,7 @@ export default function EpisodeDetailPage({ params }: EpisodeDetailPageProps) {
                 Value Splits
               </h2>
               <PaymentSplitsDisplay
-                recipients={episode.paymentRecipients || podcast.paymentRecipients || []}
+                recipients={extractTrackPaymentRecipients(episode, podcast)}
                 totalAmount={0}
               />
             </div>
@@ -1010,7 +1011,7 @@ export default function EpisodeDetailPage({ params }: EpisodeDetailPageProps) {
           const boostChapter = boostChapterIndex !== null ? chapters[boostChapterIndex] : null;
           const boostRecipients = boostChapter
             ? getRecipientsForTime(boostChapter.startTime)
-            : (episode.paymentRecipients || podcast.paymentRecipients);
+            : extractTrackPaymentRecipients(episode, podcast);
           const boostTitle = boostChapter ? boostChapter.title : episode.title;
 
           return (
@@ -1081,14 +1082,8 @@ export default function EpisodeDetailPage({ params }: EpisodeDetailPageProps) {
 
                 <BitcoinConnectPayment
                   amount={boostAmount}
-                  recipient={boostRecipients?.[0]?.address || ''}
-                  recipients={boostRecipients?.map(r => ({
-                    address: r.address,
-                    split: r.split,
-                    name: r.name,
-                    fee: r.fee,
-                    type: r.type
-                  }))}
+                  recipient="" // not the default: that is the fallback node
+                  recipients={boostRecipients || undefined}
                   enableBoosts={true}
                   boostMetadata={{
                     title: boostTitle,

@@ -1,5 +1,4 @@
 import { AppError, ErrorCodes, withRetry, createErrorLogger } from './error-utils';
-import { RSSValue, RSSValueRecipient } from './rss-parser';
 import {
   Podcast,
   Episode,
@@ -12,7 +11,8 @@ import {
   PodcastAlternateEnclosure,
   PodcastValueTimeSplit,
 } from './types/podcast';
-import { PaymentRecipient } from './types/album';
+import { recipientsOfValue } from './payment-recipient-utils';
+import { valueBlockOf, valueRowsOf } from './value-block';
 
 const isDev = process.env.NODE_ENV === 'development';
 const isVerbose = process.env.NEXT_PUBLIC_LOG_LEVEL === 'verbose';
@@ -285,21 +285,10 @@ export class PodcastParser {
       const locked = this.parseLocked(channel);
 
       // Extract value block
-      const value = this.parseValue(channel);
+      const value = valueBlockOf(channel);
 
-      // Process payment recipients
-      let paymentRecipients: PaymentRecipient[] | undefined;
-      if (value && value.type === 'lightning' && value.recipients?.length > 0) {
-        paymentRecipients = value.recipients
-          .filter(r => r.type === 'node' || r.type === 'lnaddress')
-          .map(r => ({
-            address: r.address,
-            split: r.split,
-            name: r.name,
-            fee: r.fee,
-            type: r.type
-          }));
-      }
+      // Who a boost of the show pays
+      const paymentRecipients = recipientsOfValue(value);
 
       // Extract publisher information
       const publisher = this.parsePublisher(channel);
@@ -449,21 +438,10 @@ export class PodcastParser {
     const alternateEnclosures = this.parseAlternateEnclosures(item);
 
     // Extract value block
-    const value = this.parseValue(item);
+    const value = valueBlockOf(item);
 
-    // Process payment recipients
-    let paymentRecipients: PaymentRecipient[] | undefined;
-    if (value && value.type === 'lightning' && value.recipients?.length > 0) {
-      paymentRecipients = value.recipients
-        .filter(r => r.type === 'node' || r.type === 'lnaddress')
-        .map(r => ({
-          address: r.address,
-          split: r.split,
-          name: r.name,
-          fee: r.fee,
-          type: r.type
-        }));
-    }
+    // Who a boost of the episode pays
+    const paymentRecipients = recipientsOfValue(value);
 
     // Extract value time splits
     const valueTimeSplits = this.parseValueTimeSplits(item);
@@ -697,57 +675,6 @@ export class PodcastParser {
   }
 
   /**
-   * Parse podcast:value element
-   */
-  private static parseValue(element: Element): RSSValue | undefined {
-    const valueElements = [
-      ...Array.from(element.getElementsByTagName('podcast:value')),
-      ...Array.from(element.getElementsByTagName('value'))
-    ];
-
-    if (valueElements.length === 0) return undefined;
-
-    const valueEl = valueElements[0];
-    const type = valueEl.getAttribute('type');
-    const method = valueEl.getAttribute('method');
-
-    if (!type || !method) return undefined;
-
-    const recipients: RSSValueRecipient[] = [];
-    const recipientElements = [
-      ...Array.from(valueEl.getElementsByTagName('podcast:valueRecipient')),
-      ...Array.from(valueEl.getElementsByTagName('valueRecipient'))
-    ];
-
-    for (const recipientEl of recipientElements) {
-      const recipientType = recipientEl.getAttribute('type');
-      const address = recipientEl.getAttribute('address');
-      const splitStr = recipientEl.getAttribute('split');
-
-      if (recipientType && address && splitStr) {
-        recipients.push({
-          type: recipientType,
-          address,
-          split: parseInt(splitStr, 10),
-          name: recipientEl.getAttribute('name') || undefined,
-          customKey: recipientEl.getAttribute('customKey') || undefined,
-          customValue: recipientEl.getAttribute('customValue') || undefined,
-          fee: recipientEl.getAttribute('fee') === 'true'
-        });
-      }
-    }
-
-    if (recipients.length === 0) return undefined;
-
-    return {
-      type,
-      method,
-      suggested: valueEl.getAttribute('suggested') || undefined,
-      recipients
-    };
-  }
-
-  /**
    * Parse podcast:valueTimeSplit elements
    */
   private static parseValueTimeSplits(element: Element): PodcastValueTimeSplit[] {
@@ -772,27 +699,7 @@ export class PodcastParser {
       };
 
       // Parse recipients within this time split
-      const recipients: PaymentRecipient[] = [];
-      const recipientElements = Array.from(el.getElementsByTagName('podcast:valueRecipient'));
-
-      for (const recipientEl of recipientElements) {
-        const address = recipientEl.getAttribute('address');
-        const splitPct = recipientEl.getAttribute('split');
-
-        if (address && splitPct) {
-          recipients.push({
-            address,
-            split: parseInt(splitPct, 10),
-            name: recipientEl.getAttribute('name') || undefined,
-            fee: recipientEl.getAttribute('fee') === 'true',
-            type: recipientEl.getAttribute('type') || undefined
-          });
-        }
-      }
-
-      if (recipients.length > 0) {
-        split.recipients = recipients;
-      }
+      split.recipients = recipientsOfValue({ type: 'lightning', method: 'keysend', recipients: valueRowsOf(el) });
 
       splits.push(split);
     }
