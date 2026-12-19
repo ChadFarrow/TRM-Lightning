@@ -9,6 +9,9 @@ export interface PaymentRecipient {
   name?: string;
   fee?: boolean;
   type?: string;
+  /** The payee's own keysend record: on a shared node it says who gets the sats (lib/boost-records.ts). */
+  customKey?: string;
+  customValue?: string;
   fixedAmount?: number;
 }
 

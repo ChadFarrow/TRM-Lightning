@@ -6,6 +6,8 @@ import { useBitcoinConnect } from '@/contexts/BitcoinConnectContext';
 import { useBoostToNostr } from '@/hooks/useBoostToNostr';
 import { useLightning } from '@/contexts/LightningContext';
 import { getSiteName } from '@/lib/site-config';
+import { boostRecords, toWebLNRecords } from '@/lib/boost-records';
+import type { PaymentRecipient } from '@/lib/types/album';
 import AlbyGoConnect from './AlbyGoConnect';
 
 declare global {
@@ -179,7 +181,7 @@ export function BitcoinConnectPayment({
   onError?: (error: string) => void;
   className?: string;
   recipient?: string;
-  recipients?: Array<{ address: string; split: number; name?: string; fee?: boolean; type?: string; fixedAmount?: number }>;
+  recipients?: PaymentRecipient[];
   enableBoosts?: boolean;
   boostMetadata?: {
     title?: string;
@@ -222,100 +224,9 @@ export function BitcoinConnectPayment({
   });
 
 
-  // Helper function to create enhanced TLV records for boosts following podcast namespace spec
-  const createBoostTLVRecords = async (recipientName?: string) => {
-    const tlvRecords = [];
-    
-    if (boostMetadata) {
-      // 7629169 - Podcast metadata JSON (bLIP-10 standard - Breez/Fountain compatible)
-      // Fixed to match working Castamatic format
-      const podcastMetadata = {
-        podcast: boostMetadata.artist || 'Unknown Artist',
-        episode: boostMetadata.title || 'Unknown Title',
-        action: 'boost',
-        app_name: boostMetadata.appName || getSiteName(),
-        // Use actual feed URL from metadata for proper Helipad recognition
-        feed: boostMetadata.feedUrl || '',
-        url: boostMetadata.feedUrl || '',
-        message: boostMetadata.message || '',
-        ...(boostMetadata.timestamp && { ts: boostMetadata.timestamp }),
-        // Feed ID should come from feed metadata, not hardcoded
-        ...(boostMetadata.feedUrl && { feedId: boostMetadata.feedUrl }),
-        // Add Helipad-specific GUID fields
-        ...(boostMetadata.itemGuid && { episode_guid: boostMetadata.itemGuid }),
-        ...(boostMetadata.itemGuid && { remote_item_guid: boostMetadata.itemGuid }),
-        ...(boostMetadata.podcastFeedGuid && { remote_feed_guid: boostMetadata.podcastFeedGuid }),
-        ...(boostMetadata.album && { album: boostMetadata.album }),
-        value_msat_total: amount * 1000,
-        sender_name: boostMetadata.senderName || 'Anonymous',
-        uuid: crypto.randomUUID(), // Unique identifier
-        app_version: '1.0.0', // App version
-        value_msat: recipients ? Math.floor((amount * 1000) / recipients.length) : amount * 1000, // Individual payment amount
-        name: recipientName || 'Recipient' // Recipient name from payment split
-      };
-      
-      // Log the exact TLV data for debugging (matching payment-utils.ts)
-      console.log('🔍 HELIPAD DEBUG - Exact TLV 7629169 data being sent:');
-      console.log(JSON.stringify(podcastMetadata, null, 2));
-      
-      tlvRecords.push({
-        type: 7629169,
-        value: Buffer.from(JSON.stringify(podcastMetadata), 'utf8').toString('hex')
-      });
-      
-      // 7629171 - Tip note/message (Lightning spec compliant) - only if custom message provided
-      if (boostMetadata.message) {
-        tlvRecords.push({
-          type: 7629171,
-          value: Buffer.from(boostMetadata.message, 'utf8').toString('hex')
-        });
-      }
-      
-      // 133773310 - Sphinx compatibility (JSON encoded data)
-      const sphinxData = {
-        podcast: boostMetadata.artist || 'Unknown Artist',
-        episode: boostMetadata.title || 'Unknown Title', 
-        action: 'boost',
-        app: boostMetadata.appName || getSiteName(),
-        message: boostMetadata.message || '',
-        amount: amount,
-        sender: boostMetadata.senderName || 'Anonymous',
-        ...(boostMetadata.timestamp && { timestamp: boostMetadata.timestamp })
-      };
-      
-      tlvRecords.push({
-        type: 133773310,
-        value: Buffer.from(JSON.stringify(sphinxData), 'utf8').toString('hex')
-      });
-      
-    } else {
-      // Fallback for non-boost payments - simple message
-      const message = `${description}${recipientName ? ` - ${recipientName}` : ''}`;
-      tlvRecords.push({
-        type: 7629171, // Use tip note format
-        value: Buffer.from(message, 'utf8').toString('hex')
-      });
-    }
-    
-    // Log total TLV record count for debugging
-    console.log(`🔍 HELIPAD DEBUG - Total TLV records created: ${tlvRecords.length}`);
-    
-    return tlvRecords;
-  };
-
-  // Helper function to convert TLV records to WebLN customRecords format  
-  const createWebLNCustomRecords = async (recipientName?: string) => {
-    const tlvRecords = await createBoostTLVRecords(recipientName);
-    const customRecords: { [key: number]: string } = {};
-    
-    tlvRecords.forEach(record => {
-      // Convert hex back to string for WebLN
-      const value = Buffer.from(record.value, 'hex').toString('utf8');
-      customRecords[record.type] = value;
-    });
-    
-    return customRecords;
-  };
+  // The records of the keysend to one payee, as NWC takes them. WebLN takes toWebLNRecords of it
+  const recordsFor = (recipientData: PaymentRecipient, amountSats: number) =>
+    boostRecords({ metadata: boostMetadata, description, recipient: recipientData, amountSats, totalSats: amount });
 
   useEffect(() => {
     // Only load Bitcoin Connect if Lightning is enabled
@@ -429,7 +340,7 @@ export function BitcoinConnectPayment({
       const webln = (window as any).webln;
       
       // Determine recipients to use
-      let paymentsToMake = recipients || [{ address: recipient, split: 100, name: 'Single recipient' }];
+      let paymentsToMake: PaymentRecipient[] = recipients || [{ address: recipient, split: 100, name: 'Single recipient' }];
       
       console.log(`⚡ Processing payments to ${paymentsToMake.length} recipient(s):`, paymentsToMake);
       
@@ -621,7 +532,7 @@ export function BitcoinConnectPayment({
             } else {
               // For node public keys, use keysend with TLV records
               console.log(`⚡ NWC sending keysend to node: ${recipientData.address}`);
-              const tlvRecords = await createBoostTLVRecords(recipientData.name || 'Recipient');
+              const tlvRecords = recordsFor(recipientData, recipientAmount);
               
               // DEBUG: Log detailed keysend data and compare with working format
               const ourTlvData = tlvRecords.map(r => {
@@ -763,7 +674,7 @@ export function BitcoinConnectPayment({
             // Handle different payment types
             if (recipientData.type === 'node' || (recipientData.address && recipientData.address.length === 66 && !recipientData.address.includes('@'))) {
               // Use keysend for node public keys
-              const customRecords = await createWebLNCustomRecords(recipientData.name || 'Recipient');
+              const customRecords = toWebLNRecords(recordsFor(recipientData, recipientAmount));
               
               // DEBUG: Log WebLN keysend data for Sovereign Feeds
               if (recipientData.name === 'Sovereign Feeds') {
@@ -899,7 +810,7 @@ export function BitcoinConnectPayment({
                 } else {
                   // For node public keys, use keysend with TLV records
                   console.log(`⚡ NWC fallback sending keysend to node: ${recipientData.address}`);
-                  const tlvRecords = await createBoostTLVRecords(recipientData.name || 'Recipient');
+                  const tlvRecords = recordsFor(recipientData, recipientAmount);
                   
                   // Direct keysend payment (fallback)
                   console.log('⚡ Using direct keysend payment (fallback)');

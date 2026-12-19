@@ -12,7 +12,8 @@ import { getZapReceiptService, type ZapReceipt } from './zap-receipt-service';
 import { LNURLService } from './lnurl-service';
 import { WebLNService } from './webln-service';
 import { generateSlug } from './url-utils';
-import { getSiteUrl } from './site-config';
+import { getSiteName, getSiteUrl } from './site-config';
+import { isLiveSite, NO_NOTE, noteRelaysOf, PAGE_ENV, testNoteOf, type OutboundEnv } from './outbound-guard';
 
 /**
  * Service for posting track boosts to Nostr
@@ -51,6 +52,8 @@ export interface BoostResult {
   event: Event;
   eventId: string;
   success: boolean;
+  /** Not the live site: nothing was sent, on purpose. `error` says why. */
+  skipped?: boolean;
   error?: string;
   nevent?: string; // Include nevent for sharing
 }
@@ -185,9 +188,9 @@ export class BoostToNostrService {
   /**
    * Publish boost note to Nostr relays asynchronously
    */
-  private async publishBoostNoteAsync(event: Event, nevent: string): Promise<void> {
+  private async publishBoostNoteAsync(event: Event, nevent: string, relays: string[]): Promise<void> {
     try {
-      const publishPromises = this.pool.publish(this.relays, event);
+      const publishPromises = this.pool.publish(relays, event);
       
       // Wait for publish results with detailed logging
       const results = await Promise.allSettled(publishPromises);
@@ -197,10 +200,10 @@ export class BoostToNostrService {
       
       results.forEach((result, index) => {
         if (result.status === 'fulfilled') {
-          console.log(`✅ Published to ${this.relays[index]}`);
+          console.log(`✅ Published to ${relays[index]}`);
           successCount++;
         } else {
-          console.warn(`❌ Failed to publish to ${this.relays[index]}:`, result.reason);
+          console.warn(`❌ Failed to publish to ${relays[index]}:`, result.reason);
           failureCount++;
         }
       });
@@ -407,9 +410,17 @@ export class BoostToNostrService {
     return { event, nevent };
   }
 
-  /** The relays this service publishes to. */
-  getRelays(): string[] {
-    return this.relays.slice();
+  /**
+   * The note of a boost, and the relays it goes to. Outside the live site that is a marked test note for the
+   * relay of a test, or null: nothing to send (lib/outbound-guard.ts). Each sender of a note starts here.
+   */
+  noteToSend(options: BoostOptions, env: OutboundEnv): { event: Event; nevent: string; relays: string[] } | null {
+    const relays = noteRelaysOf(env, this.relays);
+    if (relays.length === 0) return null;
+    if (isLiveSite(env)) return { ...this.signBoost(options), relays };
+    if (!this.secretKey) throw new Error('No keys configured. Call setKeys() or generateKeys() first.');
+    const event = finalizeEvent({ kind: 1, created_at: Math.floor(Date.now() / 1000), ...testNoteOf(getSiteName()) }, this.secretKey);
+    return { event, nevent: nip19.neventEncode({ id: event.id }), relays };
   }
 
   /**
@@ -436,10 +447,12 @@ export class BoostToNostrService {
     }
 
     try {
-      const { event, nevent } = this.signBoost(options);
+      const note = this.noteToSend(options, PAGE_ENV);
+      if (!note) return { event: {} as Event, eventId: '', success: false, skipped: true, error: NO_NOTE };
+      const { event, nevent, relays } = note;
 
       // Publish to relays asynchronously to avoid blocking payment flow
-      console.log('📡 Publishing boost note to relays asynchronously:', this.relays);
+      console.log('📡 Publishing boost note to relays asynchronously:', relays);
       console.log('📝 Event details:', {
         id: event.id,
         kind: event.kind,
@@ -450,7 +463,7 @@ export class BoostToNostrService {
       });
       
       // Don't await - publish in background to avoid blocking payment response
-      this.publishBoostNoteAsync(event, nevent).catch(error => {
+      this.publishBoostNoteAsync(event, nevent, relays).catch(error => {
         console.warn('⚠️ Background Nostr publishing failed:', error);
       });
 

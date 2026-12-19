@@ -18,6 +18,7 @@ README.md
 scripts/*
 !scripts/auto-version-update.js
 !scripts/build-rss-data.ts
+!scripts/build-podcast-data.ts
 
 # Exclude cache files (now served from Bunny.net CDN)
 data/cache/

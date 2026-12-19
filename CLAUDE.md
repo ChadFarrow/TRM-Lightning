@@ -18,6 +18,8 @@ npm run lint             # Run ESLint
 npm run dev:lightning    # Dev with Lightning payments enabled
 npm run dev:basic        # Dev without Lightning features
 npm run test-feeds       # Test RSS feed parsing
+npx tsx scripts/check-boost-payments.ts   # Who a boost pays, its records, where its note goes (no network)
+node scripts/e2e-boost-payments.mjs       # The same in a browser with a fake wallet (macOS); build first, see its header
 ```
 
 ## Architecture
@@ -84,6 +86,13 @@ Chapters, transcripts (SRT/VTT/JSON), value splits, value time splits, persons (
 
 User boost → BitcoinConnect UI → Extract podcast:value splits → NWC wallet → Lightning invoice → Payment → Nostr boost event (Kind 1) → Confetti
 
+- `lib/payment-recipient-utils.ts` is the one list of payees, for every path. A song or an episode pays its own value block, else the one of its album or show; an album pays its own, else its first song's. Read `value`, not the stored `paymentRecipients`: old caches of that list have no `customKey`/`customValue`. Never merge two rows: two users of one shared node (Fountain, Alby) have the same address.
+- `lib/boost-records.ts` is the one builder of the keysend records. Each payee's `customKey`/`customValue` goes in that payee's own keysend, or a shared node cannot tell whose sats they are. `value_msat` is this payment, `value_msat_total` the whole boost. NWC takes hex, WebLN takes text (`toWebLNRecords`).
+- `lib/lnurl-invoice.ts` reads the amount of an invoice. `LNURLService` refuses an invoice for any other amount than the one it asked for.
+- The player carries each song's payees in its queue (`paymentRecipients` of the `Track` in `contexts/AudioContext.tsx`). Each place that makes a queue must set it, or Now Playing pays the fallback node. The home page does it once, for all its queues (`withTrackRecipients`); podcasts do it in `episodeToTrack`.
+- A chapter inside a `podcast:valueTimeSplit` pays the payees of that split. A split with a `podcast:remoteItem` has none here, so its chapter has no boost button.
+- `lib/outbound-guard.ts` says where a boost note may go. Only the production deployment on Vercel (`VERCEL_ENV`) sends to public relays, from the browser and from `/api/nostr/publish`. Anywhere else a marked test note goes to the relay that a test runs on this machine (`NOSTR_TEST_RELAYS`), or nothing is sent. Nobody can take a note back. The build log says which of the two a deployment is (`Boost notes:`).
+
 ## Environment Variables
 
 ```bash
@@ -101,7 +110,8 @@ Never give a private key a `NEXT_PUBLIC_` name: Next puts those values in the co
 - All external RSS fetches go through `/api/fetch-rss` for security and caching
 - Album data pre-parsed at build time via `scripts/build-rss-data.ts`
 - Podcast data pre-parsed at build time via `scripts/build-podcast-data.ts` (includes chapters for 158+ episodes)
-- To refresh static podcast data: `npx tsx scripts/build-podcast-data.ts` then commit `public/static-podcasts.json`
+- To refresh static podcast data: `npx tsx scripts/build-podcast-data.ts` then commit `public/static-podcasts.json`. A build on Vercel does it too (`prebuild`), and uses the committed file when a feed does not answer
+- `.vercelignore` leaves out `scripts/*`: a script that the build runs needs its own `!` line there. Without it the build goes on and the data stays old
 - `podcasts-service.ts` loads from `static-podcasts.json` first, falls back to runtime RSS fetch
 - Track objects have `mediaType: 'audio' | 'video'` for unified playback, `alternateEnclosures` for format switching, and `chapters` for pre-loaded chapter data
 - NowPlayingScreen shows chapter title, tick marks on progress bar, and chapter artwork

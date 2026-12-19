@@ -46,6 +46,10 @@ async function postBoostViaServer(
 
     const data = await response.json().catch(() => ({}));
 
+    if (data?.skipped) {
+      return { event: {} as Event, eventId: '', success: false, skipped: true, error: data.reason };
+    }
+
     if (!response.ok || !data?.success) {
       return {
         event: {} as Event,
@@ -205,7 +209,7 @@ export function useBoostToNostr(options: UseBoostToNostrOptions = {}): UseBoostT
         window.dispatchEvent(new CustomEvent('newBoost', { 
           detail: { event: result.event, track, amount, comment } 
         }));
-      } else {
+      } else if (!result.skipped) {
         setError(result.error || 'Failed to post boost');
       }
 

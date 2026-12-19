@@ -16,7 +16,7 @@ import { BitcoinConnectPayment } from '@/components/BitcoinConnect';
 import { useBitcoinConnect } from '@/contexts/BitcoinConnectContext';
 import { getSiteName } from '@/lib/site-config';
 import confetti from 'canvas-confetti';
-import { extractPaymentRecipients } from '@/lib/payment-recipient-utils';
+import { extractTrackPaymentRecipients } from '@/lib/payment-recipient-utils';
 import PaymentSplitsDisplay from '@/components/PaymentSplitsDisplay';
 import { generateSlug } from '@/lib/url-utils';
 import { Album } from '@/lib/types/album';
@@ -745,16 +745,9 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({ isOpen, onClose }) 
     }
   };
 
-  // Get Lightning payment recipients from RSS value data
-  const getPaymentRecipients = (): Array<{ address: string; split: number; name?: string; fee?: boolean; type?: string }> | null => {
-    if (currentTrack && albumData) {
-      return extractPaymentRecipients(albumData as Album, currentTrack);
-    }
-    if (albumData) {
-      return extractPaymentRecipients(albumData as Album);
-    }
-    return null;
-  };
+  // Who a boost of this song pays. The song carries the list, its album's block included. Do not take it from
+  // `albumData`: that loads later, or not at all, and a boost without a list pays the fallback node.
+  const getPaymentRecipients = () => extractTrackPaymentRecipients(currentTrack);
 
   // Get fallback recipient for payments (same as AlbumCard)
   const getFallbackRecipient = (): { address: string; amount: number } => {

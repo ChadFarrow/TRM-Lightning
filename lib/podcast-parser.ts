@@ -13,6 +13,7 @@ import {
   PodcastValueTimeSplit,
 } from './types/podcast';
 import { PaymentRecipient } from './types/album';
+import { recipientsOfValue } from './payment-recipient-utils';
 
 const isDev = process.env.NODE_ENV === 'development';
 const isVerbose = process.env.NEXT_PUBLIC_LOG_LEVEL === 'verbose';
@@ -287,19 +288,8 @@ export class PodcastParser {
       // Extract value block
       const value = this.parseValue(channel);
 
-      // Process payment recipients
-      let paymentRecipients: PaymentRecipient[] | undefined;
-      if (value && value.type === 'lightning' && value.recipients?.length > 0) {
-        paymentRecipients = value.recipients
-          .filter(r => r.type === 'node' || r.type === 'lnaddress')
-          .map(r => ({
-            address: r.address,
-            split: r.split,
-            name: r.name,
-            fee: r.fee,
-            type: r.type
-          }));
-      }
+      // Who a boost of the show pays
+      const paymentRecipients = recipientsOfValue(value);
 
       // Extract publisher information
       const publisher = this.parsePublisher(channel);
@@ -451,19 +441,8 @@ export class PodcastParser {
     // Extract value block
     const value = this.parseValue(item);
 
-    // Process payment recipients
-    let paymentRecipients: PaymentRecipient[] | undefined;
-    if (value && value.type === 'lightning' && value.recipients?.length > 0) {
-      paymentRecipients = value.recipients
-        .filter(r => r.type === 'node' || r.type === 'lnaddress')
-        .map(r => ({
-          address: r.address,
-          split: r.split,
-          name: r.name,
-          fee: r.fee,
-          type: r.type
-        }));
-    }
+    // Who a boost of the episode pays
+    const paymentRecipients = recipientsOfValue(value);
 
     // Extract value time splits
     const valueTimeSplits = this.parseValueTimeSplits(item);
@@ -785,7 +764,9 @@ export class PodcastParser {
             split: parseInt(splitPct, 10),
             name: recipientEl.getAttribute('name') || undefined,
             fee: recipientEl.getAttribute('fee') === 'true',
-            type: recipientEl.getAttribute('type') || undefined
+            type: recipientEl.getAttribute('type') || undefined,
+            customKey: recipientEl.getAttribute('customKey') || undefined,
+            customValue: recipientEl.getAttribute('customValue') || undefined
           });
         }
       }

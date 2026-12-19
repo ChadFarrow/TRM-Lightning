@@ -2,80 +2,9 @@
  * Utility functions for Lightning payments
  */
 
-import { getSiteName } from '@/lib/site-config';
+import { boostRecords, toWebLNRecords } from '@/lib/boost-records';
 import { PaymentRecipient } from '@/lib/types/album';
 import { BoostMetadata } from '@/lib/types/boost';
-
-/**
- * Create TLV records for Lightning boost payments (matching manual boost format)
- * Returns array format compatible with NWC bridge system
- */
-function createBoostTLVRecords(metadata: BoostMetadata, recipientName?: string, amount?: number) {
-  const tlvRecords = [];
-
-  // Use the same format as manual boosts from BitcoinConnect component
-  // 7629169 - Podcast metadata JSON (bLIP-10 standard - Breez/Fountain compatible)
-  const podcastMetadata = {
-    podcast: metadata.artist || 'Unknown Artist',
-    episode: metadata.title || 'Unknown Title',
-    action: 'boost',
-    app_name: metadata.appName || getSiteName(),
-    // Use actual feed URL from metadata
-    feed: metadata.feedUrl || '',
-    url: metadata.feedUrl || '',
-    message: metadata.message || '',
-    ...(metadata.timestamp && { ts: metadata.timestamp }),
-    // Feed ID should come from feed metadata, not hardcoded
-    ...(metadata.feedUrl && { feedId: metadata.feedUrl }),
-    // Add Helipad-specific GUID fields
-    ...(metadata.itemGuid && { episode_guid: metadata.itemGuid }),
-    ...(metadata.itemGuid && { remote_item_guid: metadata.itemGuid }),
-    ...(metadata.podcastFeedGuid && { remote_feed_guid: metadata.podcastFeedGuid }),
-    ...(metadata.album && { album: metadata.album }),
-    ...(amount && { value_msat_total: amount * 1000 }),
-    sender_name: metadata.senderName || 'Anonymous',
-    uuid: `boost-${Date.now()}-${Math.floor(Math.random() * 1000)}`, // Unique identifier
-    app_version: '1.0.0', // App version
-    ...(amount && { value_msat: amount * 1000 }), // Individual payment amount
-    name: recipientName || 'Recipient' // Recipient name from payment split
-  };
-  
-  // Log the exact TLV data for debugging
-  console.log('🔍 HELIPAD DEBUG - Exact TLV 7629169 data being sent:');
-  console.log(JSON.stringify(podcastMetadata, null, 2));
-  
-  tlvRecords.push({
-    type: 7629169,
-    value: Buffer.from(JSON.stringify(podcastMetadata), 'utf8').toString('hex')
-  });
-  
-  // 7629171 - Tip note/message (Lightning spec compliant) - only if custom message provided
-  if (metadata.message) {
-    tlvRecords.push({
-      type: 7629171,
-      value: Buffer.from(metadata.message, 'utf8').toString('hex')
-    });
-  }
-  
-  // 133773310 - Sphinx compatibility (JSON encoded data)
-  const sphinxData = {
-    podcast: metadata.artist || 'Unknown Artist',
-    episode: metadata.title || 'Unknown Title', 
-    action: 'boost',
-    app: metadata.appName || getSiteName(),
-    message: metadata.message || '',
-    ...(amount && { amount: amount }),
-    sender: metadata.senderName || 'Anonymous',
-    ...(metadata.timestamp && { timestamp: metadata.timestamp })
-  };
-  
-  tlvRecords.push({
-    type: 133773310,
-    value: Buffer.from(JSON.stringify(sphinxData), 'utf8').toString('hex')
-  });
-
-  return tlvRecords;
-}
 
 /**
  * Make a Lightning payment using available payment methods (WebLN, NWC bridge, etc.)
@@ -189,9 +118,6 @@ export async function makeAutoBoostPayment({
 
           console.log(`💰 Auto boost sending ${recipientAmount} sats to ${recipientData.name || recipientData.address}`);
 
-          // Create TLV records for boost metadata
-          const tlvRecords = boostMetadata ? createBoostTLVRecords(boostMetadata, recipientData.name, recipientAmount) : undefined;
-
           let result;
           // Handle different recipient types
           if (recipientData.type === 'lnaddress' || (recipientData.address && recipientData.address.includes('@'))) {
@@ -207,7 +133,7 @@ export async function makeAutoBoostPayment({
             result = await nwcService.payKeysend(
               recipientData.address,
               recipientAmount,
-              tlvRecords
+              boostRecords({ metadata: boostMetadata, description, recipient: recipientData, amountSats: recipientAmount, totalSats: amount })
             );
           }
           
@@ -286,13 +212,10 @@ export async function makeAutoBoostPayment({
             response = await webln.sendPayment(invoice);
           } else {
             // For node addresses, use keysend
-            // Create TLV records for boost metadata
-            const customRecords = boostMetadata ? createBoostTLVRecords(boostMetadata, recipientData.name, recipientAmount) : {};
-            
             response = await webln.keysend({
               destination: recipientData.address,
               amount: recipientAmount,
-              customRecords
+              customRecords: toWebLNRecords(boostRecords({ metadata: boostMetadata, description, recipient: recipientData, amountSats: recipientAmount, totalSats: amount }))
             });
           }
           

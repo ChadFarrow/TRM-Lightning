@@ -1,4 +1,5 @@
 import { bech32 } from 'bech32';
+import { invoiceMsats } from './lnurl-invoice';
 
 /**
  * LNURL Service for handling Lightning Network URL protocols
@@ -28,6 +29,33 @@ export class LNURLService {
   // Cache for LNURL metadata to avoid repeated lookups
   private static metadataCache: Map<string, { data: LNURLResponse; timestamp: number }> = new Map();
   private static readonly CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+
+  /**
+   * Ask the payee's server for an invoice. Every LNURL invoice comes from here: it must be for exactly
+   * the amount asked for (LUD-06). A wallet with a budget pays with no prompt, so a server that asks for
+   * more would get it.
+   */
+  private static async fetchInvoice(callbackUrl: URL, amountMillisats: number): Promise<LNURLInvoiceResponse> {
+    const response = await fetch(callbackUrl.toString());
+    if (!response.ok) {
+      throw new Error(`Failed to get invoice: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+
+    if (!data.pr) {
+      throw new Error('Invalid invoice response: missing pr field');
+    }
+
+    const msats = invoiceMsats(data.pr);
+    if (msats === null) {
+      throw new Error('The payee sent an invoice that has no amount or cannot be read, so it was not paid');
+    }
+    if (msats !== amountMillisats) {
+      throw new Error(`The payee sent an invoice for a different amount (${msats / 1000} sats, not ${amountMillisats / 1000}), so it was not paid`);
+    }
+    return data as LNURLInvoiceResponse;
+  }
 
   /**
    * Decode an LNURL or Lightning Address
@@ -118,18 +146,7 @@ export class LNURLService {
     }
 
     try {
-      const response = await fetch(callbackUrl.toString());
-      if (!response.ok) {
-        throw new Error(`Failed to get invoice: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      
-      if (!data.pr) {
-        throw new Error('Invalid invoice response: missing pr field');
-      }
-
-      return data as LNURLInvoiceResponse;
+      return await this.fetchInvoice(callbackUrl, amountMillisats);
     } catch (error) {
       console.error('Error requesting invoice:', error);
       throw error;
@@ -195,18 +212,7 @@ export class LNURLService {
         callbackUrl.searchParams.set('comment', comment);
       }
       
-      const response = await fetch(callbackUrl.toString());
-      if (!response.ok) {
-        throw new Error(`Failed to get invoice: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      
-      if (!data.pr) {
-        throw new Error('Invalid invoice response: missing pr field');
-      }
-
-      return data.pr;
+      return (await this.fetchInvoice(callbackUrl, amountMillisats)).pr;
     } catch (error) {
       console.error('Failed to get payment invoice:', error);
       throw error;

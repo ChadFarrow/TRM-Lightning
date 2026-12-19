@@ -1,5 +1,7 @@
 import { AppError, ErrorCodes, withRetry, createErrorLogger } from './error-utils';
 import { RSSCache } from './rss-cache';
+import { recipientsOfValue } from './payment-recipient-utils';
+import type { PaymentRecipient } from './types/album';
 
 export interface RSSTrack {
   title: string;
@@ -15,7 +17,7 @@ export interface RSSTrack {
   endTime?: number;   // Time segment support
   chaptersUrl?: string; // URL to podcast:chapters JSON file
   value?: RSSValue; // Track-level podcast:value data
-  paymentRecipients?: Array<{ address: string; split: number; name?: string; fee?: boolean; type?: string }>; // Pre-processed track payment recipients
+  paymentRecipients?: PaymentRecipient[]; // Pre-processed track payment recipients
   mediaType?: 'audio' | 'video'; // Type of media (default: audio)
   mimeType?: string; // MIME type from RSS enclosure
   // Podcast GUIDs for Nostr boost tagging
@@ -91,7 +93,7 @@ export interface RSSAlbum {
   feedId?: string;
   feedUrl?: string;
   lastUpdated?: string;
-  paymentRecipients?: Array<{ address: string; split: number; name?: string; fee?: boolean; type?: string }>;
+  paymentRecipients?: PaymentRecipient[];
   // Podcast GUIDs for Nostr boost tagging
   feedGuid?: string; // Feed-level GUID
   publisherGuid?: string; // Publisher GUID
@@ -785,25 +787,8 @@ export class RSSParser {
           }
         }
         
-        // Process track-level podcast:value data server-side to create paymentRecipients
-        // Support both keysend and lnaddress methods, and both node and lnaddress recipient types
-        let trackPaymentRecipients: Array<{ address: string; split: number; name?: string; fee?: boolean; type?: string }> | undefined;
-        
-        if (trackValue && trackValue.type === 'lightning' && (trackValue.method === 'keysend' || trackValue.method === 'lnaddress') && trackValue.recipients && trackValue.recipients.length > 0) {
-          trackPaymentRecipients = trackValue.recipients
-            .filter(r => r.type === 'node' || r.type === 'lnaddress') // Include both node and lnaddress recipients
-            .map(r => ({
-              address: r.address,
-              split: r.split,
-              name: r.name,
-              fee: r.fee,
-              type: r.type // Include the type field for payment routing (node or lnaddress)
-            }));
-          
-          if (trackPaymentRecipients.length > 0) {
-            verboseLog(`💰 Processed ${trackPaymentRecipients.length} payment recipients for track "${trackTitle}" (method: ${trackValue.method})`);
-          }
-        }
+        // Who a boost of this song pays, from its own podcast:value block
+        const trackPaymentRecipients = recipientsOfValue(trackValue);
         
         // Extract GUID information for Nostr boost tagging
         // Get the standard item guid (serves as item:guid)
@@ -1048,27 +1033,8 @@ export class RSSParser {
         }
       }
       
-      // Process podcast:value data server-side to create paymentRecipients
-      // Support both keysend and lnaddress methods, and both node and lnaddress recipient types
-      let paymentRecipients: Array<{ address: string; split: number; name?: string; fee?: boolean; type?: string }> | undefined;
-      
-      if (value && value.type === 'lightning' && (value.method === 'keysend' || value.method === 'lnaddress') && value.recipients && value.recipients.length > 0) {
-        paymentRecipients = value.recipients
-          .filter(r => r.type === 'node' || r.type === 'lnaddress') // Include both node and lnaddress recipients
-          .map(r => ({
-            address: r.address,
-            split: r.split,
-            name: r.name,
-            fee: r.fee,
-            type: r.type // Include the type field for payment routing (node or lnaddress)
-          }));
-        
-        if (paymentRecipients.length > 0) {
-          verboseLog(`💰 Processed ${paymentRecipients.length} payment recipients for "${title}" (method: ${value.method})`);
-        }
-      }
-      
-      
+      // Who a boost of the album pays, from its own podcast:value block
+      const paymentRecipients = recipientsOfValue(value);
       const album = {
         title,
         artist,
