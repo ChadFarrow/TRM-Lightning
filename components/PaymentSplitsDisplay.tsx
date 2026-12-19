@@ -6,13 +6,11 @@ import { PaymentRecipient } from '@/lib/types/album';
 interface PaymentSplitsDisplayProps {
   recipients: PaymentRecipient[] | null | undefined;
   totalAmount: number;
-  fallbackRecipient?: { address: string; name?: string };
 }
 
 export default function PaymentSplitsDisplay({ 
   recipients, 
-  totalAmount,
-  fallbackRecipient 
+  totalAmount
 }: PaymentSplitsDisplayProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   // Determine which recipients to display
@@ -20,12 +18,6 @@ export default function PaymentSplitsDisplay({
   
   if (recipients && recipients.length > 0) {
     displayRecipients = recipients.filter(r => r.address && (r.split > 0 || r.fixedAmount));
-  } else if (fallbackRecipient) {
-    displayRecipients = [{
-      address: fallbackRecipient.address,
-      split: 100,
-      name: fallbackRecipient.name || 'Recipient'
-    }];
   }
 
   if (displayRecipients.length === 0) {

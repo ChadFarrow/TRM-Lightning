@@ -3,6 +3,7 @@
  */
 
 import { boostRecords, toWebLNRecords } from '@/lib/boost-records';
+import { whyNobodyIsPaid } from '@/lib/payment-recipient-utils';
 import { PaymentRecipient } from '@/lib/types/album';
 import { BoostMetadata } from '@/lib/types/boost';
 
@@ -14,13 +15,11 @@ export async function makeAutoBoostPayment({
   amount,
   description,
   recipients,
-  fallbackRecipient,
   boostMetadata,
 }: {
   amount: number;
   description: string;
   recipients?: PaymentRecipient[];
-  fallbackRecipient: string;
   boostMetadata?: BoostMetadata;
 }): Promise<{ success: boolean; results?: any[]; error?: string }> {
   try {
@@ -28,9 +27,11 @@ export async function makeAutoBoostPayment({
     console.log('🚀 Starting auto boost payment:', {
       amount,
       description,
-      recipients: recipients?.length || 0,
-      fallbackRecipient
+      recipients: recipients?.length || 0
     });
+
+    const nobody = whyNobodyIsPaid(amount, recipients);
+    if (!recipients || nobody) return { success: false, error: nobody };
 
     // Import NWC service dynamically
     const { getNWCService } = await import('@/lib/nwc-service');
@@ -74,25 +75,7 @@ export async function makeAutoBoostPayment({
       nwcStringLength: nwcConnectionString?.length || 0
     });
 
-    // Determine payments to make
-    let paymentsToMake: PaymentRecipient[] = [];
-    
-    if (recipients && recipients.length > 0) {
-      paymentsToMake = recipients.filter(r => r.address && (r.split > 0 || r.fixedAmount));
-      console.log(`💰 Using ${paymentsToMake.length} recipients (including fixed amounts)`);
-    }
-
-    // Fallback to single recipient if no valid recipients
-    if (paymentsToMake.length === 0) {
-      paymentsToMake = [{
-        address: fallbackRecipient,
-        split: 100,
-        name: 'Default',
-        type: 'node'
-      }];
-      console.log('💰 Using fallback single recipient for auto boost');
-    }
-
+    const paymentsToMake = recipients.filter(r => r.address && (r.split > 0 || r.fixedAmount));
     const totalSplit = paymentsToMake.reduce((sum, r) => sum + r.split, 0);
     const results: any[] = [];
 

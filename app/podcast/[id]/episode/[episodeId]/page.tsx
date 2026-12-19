@@ -1082,7 +1082,6 @@ export default function EpisodeDetailPage({ params }: EpisodeDetailPageProps) {
 
                 <BitcoinConnectPayment
                   amount={boostAmount}
-                  recipient="" // not the default: that is the fallback node
                   recipients={boostRecipients || undefined}
                   enableBoosts={true}
                   boostMetadata={{

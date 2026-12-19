@@ -748,16 +748,8 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({ isOpen, onClose }) 
   };
 
   // Who a boost of this song pays. The song carries the list, its album's block included. Do not take it from
-  // `albumData`: that loads later, or not at all, and a boost without a list pays the fallback node.
+  // `albumData`: that loads later, or not at all, and a boost without a list pays nobody.
   const getPaymentRecipients = () => extractTrackPaymentRecipients(currentTrack);
-
-  // Get fallback recipient for payments (same as AlbumCard)
-  const getFallbackRecipient = (): { address: string; amount: number } => {
-    return {
-      address: '03740ea02585ed87b83b2f76317a4562b616bd7b8ec3f925be6596932b2003fc9e',
-      amount: 50
-    };
-  };
 
   // Generate mobile-optimized background styles
   const mobileOpts = getMobileOptimizations();
@@ -1090,10 +1082,6 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({ isOpen, onClose }) 
                   <PaymentSplitsDisplay
                     recipients={getPaymentRecipients()}
                     totalAmount={boostAmount}
-                    fallbackRecipient={{
-                      address: getFallbackRecipient().address,
-                      name: 'Recipient'
-                    }}
                   />
                 </div>
               )}
@@ -1155,7 +1143,6 @@ const NowPlayingScreen: React.FC<NowPlayingScreenProps> = ({ isOpen, onClose }) 
                 onError={handleBoostError}
                 className="w-full"
                 recipients={getPaymentRecipients() || undefined}
-                recipient={getFallbackRecipient().address}
                 enableBoosts={true}
                 boostMetadata={createBoostMetadata({
                   album: albumData || currentAlbum || undefined,

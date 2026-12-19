@@ -19,7 +19,7 @@
 // albums of public/static-albums.json would send, and checks nothing: run it on two builds to compare them.
 
 import { spawn } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve as resolvePath } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -34,6 +34,7 @@ const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 const DESKTOP = { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false };
 const MESSAGE = 'hello from e2e';
 const LIVE = process.env.VERCEL_ENV === 'production';
+const SHOTS = process.env.E2E_SHOT_DIR; // a folder: save a picture of each window of the lane `nobody`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -77,6 +78,7 @@ const FIXTURES = SHOW.length > 0
     album('E2E Greedy', value('lnaddress', row('lnaddress', 'Greedy', 'greedy@wavlake.example', 50), row('lnaddress', 'Honest', 'honest@wavlake.example', 50)), {}),
     album('E2E Offline', value('keysend', row('node', 'Back', NODE.back, 20), row('node', 'Gone', NODE.gone, 30), row('node', 'Plain', NODE.plain, 50)), {}),
     album('E2E Gone', value('keysend', row('node', 'Gone', NODE.gone, 100)), {}),
+    album('E2E Nobody', {}, {}),
   ];
 // The podcast, as public/static-podcasts.json holds it. The rows of the show do not add up to 100
 const episode = (title, more) => ({ title, duration: '60:00', url: '/e2e.mp3', guid: slug(title), mediaType: 'audio', pubDate: '2026-01-01', ...more });
@@ -326,6 +328,7 @@ async function openTab(browserContextId, { screen, nwc = false }) {
         return keysendLine(lane, params.pubkey, params.amount / 1000, Object.fromEntries(params.tlv_records.map((r) => [r.type, Buffer.from(r.value, 'hex').toString()])));
       });
     },
+    shot: async (file) => writeFileSync(file, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')),
     splits: () => run(() => {
       const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.includes('Payment Distribution')).pop();
       b.click();
@@ -459,9 +462,12 @@ const lanes = {
     await tab.go('/', cards);
     await pressButton(tab, 'BTS');
     equalPays(lane, await tab.boost(lane, () => tab.must(() => { const b = document.querySelector('button[aria-label="Boost E2E Host"]'); b?.click(); return !!b; }, [], 'no podcast card'), 2), PAYS.cast, 'the podcast card boosts the show');
-    // Shuffle: any song, so any of the lists, but never the fallback node
-    await tab.go('/', cards);
-    await pressButton(tab, 'Random Shuffle');
+    // Shuffle: any song, so any of the lists. "E2E Nobody" has no Send (the lane `nobody`), so shuffle again then
+    do {
+      await tab.go('/', cards);
+      await pressButton(tab, 'Random Shuffle');
+      await tab.must(() => /E2E|Fakes|Whole/.test(document.querySelector('.fixed.bottom-0')?.innerText || ''), [], 'no song plays');
+    } while (await tab.run(() => document.querySelector('.fixed.bottom-0').innerText.includes('E2E Nobody')));
     const got = (await tab.boost(lane, nowPlaying(tab), 1)).sort().join();
     const lists = [PAYS.old('track-1'), PAYS.old('track-2'), PAYS.new, PAYS.bothSong, PAYS.plain, PAYS.greedy, PAYS.offline, [], PAYS.old('whole-evening'), PAYS.old('tune'), PAYS.stage];
     check(lane, lists.some((list) => list.slice().sort().join() === got), `shuffle pays the payees of the song it plays: ${short(got)}`);
@@ -488,6 +494,32 @@ const lanes = {
     await tab.go(`/podcast/e2e-cast/episode/${slug('Episode Two')}`, heading);
     await click(tab, 'button[title="Play/Pause"]')();
     equalPays(lane, await tab.boost(lane, nowPlaying(tab), 2), PAYS.cast, 'Now Playing, played from an episode with no block of its own');
+  },
+
+  async nobody(lane, context) {
+    const tab = await openTab(context, { screen: PHONE });
+    const album = () => tab.go('/album/e2e-nobody', boostButtons);
+    for (const [from, start, open] of [
+      ['the album', album, press(tab, 0)],
+      ['a song', album, press(tab, 1)],
+      ['Now Playing', async () => { await album(); await tab.run(() => [...document.querySelectorAll('button')].find((x) => /^Play/.test(x.textContent.trim())).click()); }, nowPlaying(tab)],
+      ['the home page', () => tab.go('/', cards), inCard(tab, 'E2E Nobody', 'button[aria-label^="Boost "]')],
+    ]) {
+      await start();
+      await open();
+      const box = await tab.until(() => {
+        const button = [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Send 50 sats').pop();
+        if (!button) return window.dispatchEvent(new Event('focus')) && null; // the site looks for the wallet on focus
+        button.scrollIntoView({ block: 'center' });
+        const line = [...document.querySelectorAll('p')].filter((p) => p.textContent.startsWith('No boost here')).pop();
+        return { line: line?.textContent, seen: !!line && line.getBoundingClientRect().bottom < button.getBoundingClientRect().top, off: button.disabled, splits: document.body.innerText.includes('Payment Distribution'), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      check(lane, box?.line === 'No boost here: its feed names nobody to pay.' && box.seen && box.off && !box.splits && box.overflow <= 0, `${from}: a line and no Send ${JSON.stringify(box)}`);
+      if (SHOTS) await tab.shot(join(SHOTS, `nobody-${slug(from)}.png`));
+      await tab.run(() => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Send 50 sats').pop().click());
+      await sleep(800);
+      equalPays(lane, await tab.run(() => [...window.__paid.keysends, ...window.__paid.invoices, ...window.__invoices].map(String)), [], `${from}: nothing is sent`);
+    }
   },
 
   // No window.webln (Bitcoin Connect 3 makes none): lib/nwc-service.ts pays with the NWC string
