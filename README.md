@@ -178,17 +178,19 @@ To give your site a permanent Nostr identity for posting boosts:
    - **This is a site account** (not personal) - it will be used to post all boosts from your site
    - Set up your site's profile with display name, profile picture, bio, and website link
 
-2. **Export your Nostr key:**
+2. **Export your Nostr keys:**
    - After creating your account and setting up your profile, export your keys from nostrudel.ninja
-   - You'll need your `nsec1...` (private key) - the public key (npub) will be automatically derived from it
+   - You need both: `nsec1...` (private key) and `npub1...` (public key)
+   - Or make a new pair with `node scripts/generate-nostr-keys.js`
 
-3. **Add key to Vercel:**
-   Add to your Vercel environment variables:
+3. **Add the keys to Vercel:**
+   Add to your Vercel environment variables, then deploy again:
    ```bash
-   NEXT_PUBLIC_SITE_NOSTR_NSEC=nsec1...
+   SITE_NOSTR_NSEC=nsec1...                # private: only the server reads it
+   NEXT_PUBLIC_SITE_NOSTR_NPUB=npub1...    # public
    ```
-   - **Important:** Keep your `nsec1...` key safe and secure! This is your private key - anyone with it can post as your site's account
-   - The public key (npub) is automatically derived from the nsec, so you don't need to add it separately
+   - **Important:** Never give the `nsec1...` key a name that starts with `NEXT_PUBLIC_`. Next.js puts those values in the code that every visitor downloads, and anyone with the key can post as your site's account. The build stops when it finds one.
+   - **If your site used `NEXT_PUBLIC_SITE_NOSTR_NSEC` before:** remove that variable and make a new key. Treat the old key as public.
 
 **Important:** The `/boosts` page (which shows recent boosts and replies from the Nostr network) only works if you set up a Nostr account for the site using the steps above. Without Nostr keys configured, the boosts page will show "Loading boosts from Nostr relays..." but won't display any boosts.
 
