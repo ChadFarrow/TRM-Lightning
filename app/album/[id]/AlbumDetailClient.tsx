@@ -9,6 +9,7 @@ import { parseBandName } from '@/lib/band-parser';
 import { useAudio } from '@/contexts/AudioContext';
 import { useLightning } from '@/contexts/LightningContext';
 import { BitcoinConnectPayment } from '@/components/BitcoinConnect';
+import { toast } from '@/components/Toast';
 import type { RSSValue } from '@/lib/rss-parser';
 import dynamic from 'next/dynamic';
 import confetti from 'canvas-confetti';
@@ -179,6 +180,7 @@ export default function AlbumDetailClient({ albumTitle, initialAlbum }: AlbumDet
   };
 
   const handleBoostError = (error: string) => {
+    toast.error('Failed to send boost');
   };
 
   // Get Lightning payment recipients from pre-processed server-side data
