@@ -16,6 +16,7 @@ import { NO_NOTE } from '../lib/outbound-guard';
 import { extractPaymentRecipients, extractTrackPaymentRecipients, recipientsOfValue, withTrackRecipients } from '../lib/payment-recipient-utils';
 import { PodcastParser } from '../lib/podcast-parser';
 import { episodeToTrack, podcastToAlbum } from '../lib/podcasts-service';
+import { RSSCache } from '../lib/rss-cache';
 import { RSSParser } from '../lib/rss-parser';
 import { makeAutoBoostPayment } from '../utils/payment-utils';
 
@@ -120,11 +121,20 @@ async function parsers() {
   console.log = () => {};
   globalThis.fetch = (async () => new Response(xml)) as any;
   const show = await PodcastParser.parsePodcastFeed('https://f.example/cast.xml', xml);
-  const record = await RSSParser.parseAlbumFeed('https://f.example/album.xml');
+  const albumUrl = 'https://f.example/album.xml';
+  RSSCache.clear(albumUrl); // else the answer is that of a run before a change of the parser
+  const record = await RSSParser.parseAlbumFeed(albumUrl);
+  RSSCache.clear(albumUrl);
+  const noBlock = await PodcastParser.parsePodcastFeed('https://f.example/live.xml', feedXml(`<podcast:liveItem status="ended">${valueXml(payee('Past', 100))}</podcast:liveItem>`, valueXml(payee('Host', 60, withKey('host')))));
   globalThis.fetch = fetched;
   console.log = quiet;
+
+  // Only the direct rows of a block. The rows in a valueTimeSplit are the payees of a song in the show
+  equal(names(show!.episodes[0].paymentRecipients), ['Host 60 host', 'Guest 40 -'], 'podcast parser: an episode pays its own payees, and not those of the songs in it');
+  equal(names(record!.tracks[0].paymentRecipients), ['Host 60 host', 'Guest 40 -'], 'album parser: a full show pays its own payees, and not those of the songs in it');
   equal(names(extractPaymentRecipients(show)), ['Show 100 show'], 'podcast parser: the show, with its record');
   equal(names(extractPaymentRecipients(record)), ['Show 100 show'], 'album parser: the album, with its record');
+  equal(names(extractPaymentRecipients(noBlock)), ['Host 60 host'], 'a show with no block of its own pays what its first episode pays, and not a live show of the past');
   equal(show!.episodes[0].valueTimeSplits!.map((s) => names(s.recipients)), [['Song 90 song', 'Label 10 -'], []], 'podcast parser: a song in the episode, with its record');
   equal(names(episodeToTrack(show!.episodes[1], show!).paymentRecipients), ['Show 100 show'], 'an episode with no block of its own pays the show');
 }
